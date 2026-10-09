@@ -1,0 +1,47 @@
+# The container image: build, push and (on the default branch) keyless cosign signature, then its SBOM.
+# Merge request pipelines build the image too, so container scanning and the SBOM diff can feed the gate.
+
+# docker:29.9 with a TLS dind service (GitLab.com hosted runners are privileged). Writes RISKGATE_IMAGE
+# (<registry image>@sha256:...) and RISKGATE_IMAGE_DIGEST to build.env. SIGSTORE_ID_TOKEN must be
+# declared by this project's own pipeline configuration for the signing identity to match
+# <project URL>//.gitlab-ci.yml@refs/heads/<default branch>, which deploy:staging verifies.
+build:image:
+  extends: .rules:mr-and-main
+  stage: package
+  image: docker:29.9-cli
+  services:
+    - docker:29.9-dind
+  needs: []
+  interruptible: false
+  variables:
+    DOCKER_TLS_CERTDIR: /certs
+    COSIGN_YES: "true"
+  id_tokens:
+    SIGSTORE_ID_TOKEN:
+      aud: sigstore
+  script:
+    - sh scripts/ci/build_image.sh build.env
+  artifacts:
+    reports:
+      dotenv: build.env
+
+# CycloneDX 1.6 (syft defaults to 1.7, which GitLab does not ingest). The gate diffs it against the
+# latest sbom:image artifact on main, so it is kept as a plain artifact too.
+sbom:image:
+  extends: .rules:mr-and-main
+  stage: package
+  image: alpine:3.24
+  needs: [build:image]
+  variables:
+    GIT_DEPTH: "1"
+    SYFT_REGISTRY_AUTH_AUTHORITY: $CI_REGISTRY
+    SYFT_REGISTRY_AUTH_USERNAME: $CI_REGISTRY_USER
+    SYFT_REGISTRY_AUTH_PASSWORD: $CI_REGISTRY_PASSWORD
+  script:
+    - sh scripts/ci/install_tools.sh syft
+    - syft scan "registry:$RISKGATE_IMAGE" --output "cyclonedx-json@1.6=gl-sbom-image.cdx.json"
+  artifacts:
+    expire_in: 30 days
+    paths: [gl-sbom-image.cdx.json]
+    reports:
+      cyclonedx: gl-sbom-image.cdx.json

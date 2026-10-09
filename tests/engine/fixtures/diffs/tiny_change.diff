@@ -1,0 +1,22 @@
+diff --git a/src/shop/cart.py b/src/shop/cart.py
+index 0b27199..84a9617 100644
+--- a/src/shop/cart.py
++++ b/src/shop/cart.py
+@@ -17,4 +17,4 @@ def subtotal(lines: list[Line]) -> int:
+ 
+ 
+ def total(lines: list[Line], tax_rate: float) -> int:
+-    return round(subtotal(lines) * (1 + tax_rate))
++    return round(subtotal(lines) * (1.0 + tax_rate))
+diff --git a/tests/shop/test_cart.py b/tests/shop/test_cart.py
+index 0231ae7..b925a20 100644
+--- a/tests/shop/test_cart.py
++++ b/tests/shop/test_cart.py
+@@ -9,6 +9,7 @@ def test_subtotal_sums_lines():
+ def test_total_applies_tax():
+     lines = [Line("a", 1000, 1)]
+     assert total(lines, 0.2) == 1200
++    assert total(lines, 0.0) == 1000
+ 
+ 
+ def test_empty_cart_is_free():

@@ -1,0 +1,21 @@
+diff --git a/README.md b/README.md
+index 7f9ea95..5365004 100644
+--- a/README.md
++++ b/README.md
+@@ -5,3 +5,7 @@ A tiny shop service.
+ ## Running
+ 
+     make run
++
++## Contributing
++
++Open an issue with the `riskgate` label.
+diff --git a/docs/guide/setup.md b/docs/guide/setup.md
+index 590890f..0bd4873 100644
+--- a/docs/guide/setup.md
++++ b/docs/guide/setup.md
+@@ -2,3 +2,4 @@
+ 
+ 1. Install Python 3.12.
+ 2. Run `make install`.
++3. Copy `.env.example` to `.env`.

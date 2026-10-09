@@ -1,0 +1,21 @@
+# Pipeline kinds, as job rules. The workflow in .gitlab-ci.yml admits merge request pipelines,
+# default-branch pipelines and schedules; schedules only run `calibrate`.
+# Rules can only read CI/CD variables that exist when the pipeline is created, never dotenv values:
+# RISKGATE_GCP_ENABLED must therefore be a CI/CD variable.
+
+.rules:mr:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+
+.rules:main:
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE != "schedule"
+
+.rules:mr-and-main:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE != "schedule"
+
+.rules:main-gcp:
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE != "schedule" && $RISKGATE_GCP_ENABLED == "true"

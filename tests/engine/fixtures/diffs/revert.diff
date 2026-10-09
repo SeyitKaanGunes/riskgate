@@ -1,0 +1,16 @@
+diff --git a/src/shop/cart.py b/src/shop/cart.py
+index 0b27199..e795432 100644
+--- a/src/shop/cart.py
++++ b/src/shop/cart.py
+@@ -13,7 +13,10 @@ class Line:
+ 
+ 
+ def subtotal(lines: list[Line]) -> int:
+-    return sum(line.unit_price_cents * line.quantity for line in lines)
++    total_cents = 0
++    for line in lines:
++        total_cents += line.unit_price_cents * line.quantity
++    return total_cents
+ 
+ 
+ def total(lines: list[Line], tax_rate: float) -> int:

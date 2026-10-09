@@ -1,0 +1,21 @@
+# Code owners for RiskGate's guardrails.
+#
+# These paths control the risk gate, the pipeline, the Duo flows and agents, and the cloud
+# infrastructure. RiskGate's "self-modification" and "infrastructure" policy rules already force
+# human involvement for changes here. Code Owners shows reviewers who has to look at them.
+#
+# Replace @seyitkaan5 with your own GitLab username (or a group) before relying on this file.
+# To make owner approval mandatory, enable "Code owner approval" on the protected default
+# branch (this needs the Maintainer role).
+
+/.riskgate/                 @seyitkaan5
+/.gitlab-ci.yml             @seyitkaan5
+/ci/                        @seyitkaan5
+/.gitlab/                   @seyitkaan5
+/flows/                     @seyitkaan5
+/agents/                    @seyitkaan5
+/infra/                     @seyitkaan5
+/Dockerfile                 @seyitkaan5
+/src/riskgate/scoring.py    @seyitkaan5
+/src/riskgate/policy.py     @seyitkaan5
+/src/riskgate/auth.py       @seyitkaan5

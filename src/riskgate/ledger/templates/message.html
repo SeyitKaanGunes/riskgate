@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}{{ heading }}{% endblock %}
+{% block content %}
+<section class="card empty">
+  <h2>{{ heading }}</h2>
+  <p>{{ message }}</p>
+  <p><a href="/">← Back to the Ledger</a></p>
+</section>
+{% endblock %}

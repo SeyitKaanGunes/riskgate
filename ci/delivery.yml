@@ -1,0 +1,165 @@
+# Default-branch delivery: release, staging, then the risk-proportional production rollout, which runs
+# as a generated child pipeline (dotenv values cannot drive rules, so the decision becomes job structure).
+# Google Cloud jobs need the CI/CD variable RISKGATE_GCP_ENABLED=true. Without it rollout:plan still
+# runs and renders a child pipeline with the single job rollout:skipped.
+
+# Semantic version from the merged MR (feature -> minor, "breaking" in the title -> major, else patch).
+# No `needs`: it waits for every earlier stage, so nothing is released from a failing pipeline.
+release:prep:
+  extends: [.python, .rules:main]
+  stage: release
+  dependencies: [build:image]
+  interruptible: false
+  script:
+    - riskgate release-prep --out-dir release
+  artifacts:
+    paths: [release/]
+    reports:
+      dotenv: release/release.env
+
+# The release keyword runs glab with CI_JOB_TOKEN. Tag pipelines are excluded by workflow:rules, so the
+# new tag does not start another pipeline.
+release:
+  extends: .rules:main
+  stage: release
+  image: registry.gitlab.com/gitlab-org/cli:v1.118.0
+  needs: [release:prep]
+  interruptible: false
+  variables:
+    GIT_STRATEGY: none
+  script:
+    - echo "Releasing $RISKGATE_TAG"
+  release:
+    tag_name: $RISKGATE_TAG
+    name: RiskGate $RISKGATE_TAG
+    ref: $CI_COMMIT_SHA
+    description: ./release/notes.md
+    assets:
+      links:
+        - name: Container registry
+          url: $CI_PROJECT_URL/container_registry
+          link_type: image
+        - name: Pipeline (tests, scans, SBOM, signature)
+          url: $CI_PIPELINE_URL
+          link_type: other
+
+# The wheel and sdist in the project's PyPI registry, versioned like the release.
+package:publish:
+  extends: [.uv, .rules:main]
+  stage: release
+  needs: [release:prep]
+  interruptible: false
+  variables:
+    TWINE_VERSION: "6.2.0"
+    TWINE_USERNAME: gitlab-ci-token
+    TWINE_PASSWORD: $CI_JOB_TOKEN
+  script:
+    - uv version --frozen "$RISKGATE_VERSION"
+    - uv build --out-dir dist
+    - uvx "twine==${TWINE_VERSION}" check dist/*
+    - >-
+      uvx "twine==${TWINE_VERSION}" upload --non-interactive --skip-existing
+      --repository-url "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/pypi" dist/*
+  artifacts:
+    paths: [dist/]
+
+# Verify the cosign signature, copy the image to Artifact Registry (digest preserved) and deploy it to
+# the staging Ledger. image.env carries the Artifact Registry reference to rollout:plan.
+deploy:staging:
+  extends: [.gcp, .rules:main-gcp]
+  stage: deploy
+  needs: [config:export, build:image, release:prep]
+  resource_group: staging
+  environment:
+    name: staging
+    url: $RISKGATE_SERVICE_URL
+    deployment_tier: staging
+  script:
+    - RISKGATE_DEPLOY_IMAGE="$(sh scripts/ci/publish_image.sh)"
+    - printf 'RISKGATE_DEPLOY_IMAGE=%s\n' "$RISKGATE_DEPLOY_IMAGE" > image.env
+    - >-
+      riskgate-ops deploy --env staging --image "$RISKGATE_DEPLOY_IMAGE"
+      --env-var "RISKGATE_VERSION=$RISKGATE_VERSION" --dotenv deploy.env
+  artifacts:
+    reports:
+      dotenv: [image.env, deploy.env]
+
+# Smoke test plus a short canary-style analysis of staging. Exit code 4 (inconclusive: too little
+# traffic) is a warning; 3 (degraded) fails and stops the production rollout.
+verify:staging:
+  extends: [.gcp, .rules:main-gcp]
+  stage: deploy
+  needs: [config:export, deploy:staging, release:prep]
+  environment:
+    name: staging
+    action: verify
+  script:
+    - riskgate-ops smoke --url "$RISKGATE_SERVICE_URL"
+    - python -m riskgate.pipeline_gen rollout --score 0.5 --autonomy supervised --out staging-rollout.json
+    - >-
+      riskgate-ops analyze --env staging --revision "$RISKGATE_REVISION" --url "$RISKGATE_SERVICE_URL"
+      --rollout staging-rollout.json --minutes 2 --out staging-analysis.json
+    - >-
+      riskgate summarize --outcome deployed_staging --sha "$CI_COMMIT_SHA"
+      --env-url "$RISKGATE_SERVICE_URL" --release "$RISKGATE_TAG"
+  allow_failure:
+    exit_codes: [4]
+  artifacts:
+    when: always
+    paths: [staging-rollout.json, staging-analysis.json]
+
+# Turns the merged MR's decision into child-pipeline.yml (src/riskgate/pipeline_gen.py). Only an
+# Artifact Registry image is deployable to Cloud Run, so RISKGATE_IMAGE is the staging copy.
+rollout:plan:
+  extends: [.python, .riskgate:id-token, .rules:main]
+  stage: rollout
+  needs:
+    - job: config:export
+    - job: release:prep
+    - job: release
+      artifacts: false
+    - job: deploy:staging
+      optional: true
+    - job: verify:staging
+      optional: true
+      artifacts: false
+  interruptible: false
+  script:
+    - export RISKGATE_IMAGE="${RISKGATE_DEPLOY_IMAGE:-}"
+    - riskgate rollout-plan --sha "$CI_COMMIT_SHA" --out child-pipeline.yml --env-out rollout.env
+    - cat child-pipeline.yml
+  artifacts:
+    paths: [child-pipeline.yml, rollout.env]
+
+# One production rollout at a time: the resource group is held until the child pipeline finishes
+# (strategy: mirror), including while it waits for a human to promote.
+rollout:production:
+  extends: .rules:main
+  stage: rollout
+  needs: [rollout:plan]
+  resource_group: production
+  variables:
+    PARENT_PIPELINE_ID: $CI_PIPELINE_ID
+  trigger:
+    include:
+      - artifact: child-pipeline.yml
+        job: rollout:plan
+    strategy: mirror
+
+# Proposes a policy change from Ledger outcomes as an MR (scheduled, or played by hand on main). The
+# self-modification rule forces that MR to assisted, so a human always reviews it.
+calibrate:
+  extends: [.python, .riskgate:id-token]
+  stage: report
+  needs: []
+  interruptible: false
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      when: manual
+      allow_failure: true
+  script:
+    - riskgate calibrate --out-dir calibration --open-mr
+  artifacts:
+    when: always
+    paths: [calibration/]

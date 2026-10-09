@@ -1,0 +1,64 @@
+# Hidden job templates shared by the parent pipeline (.gitlab-ci.yml) and the generated production
+# rollout child pipeline (src/riskgate/pipeline_gen.py includes this file with include:local).
+# Keep this file free of real jobs and of workflow rules: the child pipeline includes it as is.
+
+# Python 3.12 with a pinned uv; the uv and pip caches are keyed on uv.lock. Jobs only pull the cache;
+# `lint` (the first job of every pipeline) pushes it.
+.uv:
+  image: python:3.12-slim
+  variables:
+    UV_VERSION: "0.12.21"
+    UV_CACHE_DIR: "$CI_PROJECT_DIR/.cache/uv"
+    UV_LINK_MODE: copy
+    UV_PYTHON_DOWNLOADS: never
+    PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+    PIP_DISABLE_PIP_VERSION_CHECK: "1"
+    PIP_ROOT_USER_ACTION: ignore
+  cache:
+    key:
+      files: [uv.lock]
+      prefix: uv-py312
+    paths: [.cache/uv, .cache/pip]
+    policy: pull
+  before_script:
+    - pip install --quiet "uv==${UV_VERSION}"
+
+# The project, all extras and the dev group from uv.lock in .venv, which goes first on PATH.
+.python:
+  extends: .uv
+  before_script:
+    - !reference [.uv, before_script]
+    - uv sync --frozen --all-extras
+    - export PATH="$CI_PROJECT_DIR/.venv/bin:$PATH"
+
+# .python plus git, for jobs that diff commits (the gate) or create repositories (tests).
+.python-git:
+  extends: .python
+  variables:
+    DEBIAN_FRONTEND: noninteractive
+  before_script:
+    - apt-get update -qq && apt-get install -y -qq --no-install-recommends git > /dev/null
+    - !reference [.python, before_script]
+
+# GitLab ID token for the Ledger and the riskgate-ops MCP server (docs/SPEC.md section 2.5).
+.riskgate:id-token:
+  id_tokens:
+    RISKGATE_ID_TOKEN:
+      aud: riskgate
+
+# Keyless Google Cloud access through Workload Identity Federation. RISKGATE_WIF_AUDIENCE comes from
+# the config:export dotenv (https://iam.googleapis.com/<gcp.wif_provider>); a CI/CD variable of the same
+# name takes precedence. gcp_auth.sh turns the token into an external_account credential file that
+# google-auth, riskgate-ops and `riskgate-ops token` read through GOOGLE_APPLICATION_CREDENTIALS.
+# Only protected refs (main) may impersonate the deployer service account.
+.gcp:
+  extends: [.python, .riskgate:id-token]
+  interruptible: false
+  id_tokens:
+    RISKGATE_GCP_ID_TOKEN:
+      aud: $RISKGATE_WIF_AUDIENCE
+  variables:
+    GOOGLE_APPLICATION_CREDENTIALS: /tmp/riskgate-gcp/credentials.json
+  before_script:
+    - !reference [.python, before_script]
+    - sh scripts/ci/gcp_auth.sh

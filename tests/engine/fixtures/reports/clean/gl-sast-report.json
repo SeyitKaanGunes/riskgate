@@ -1,0 +1,24 @@
+{
+  "version": "15.1.4",
+  "scan": {
+    "analyzer": {"id": "semgrep", "name": "Semgrep", "vendor": {"name": "GitLab"}, "version": "6.3.1"},
+    "scanner": {"id": "semgrep", "name": "Semgrep", "vendor": {"name": "GitLab"}, "version": "1.90.0"},
+    "type": "sast",
+    "start_time": "2026-10-09T10:00:00",
+    "end_time": "2026-10-09T10:00:41",
+    "status": "success"
+  },
+  "vulnerabilities": [
+    {
+      "id": "6c0f4a1e1c1b4a3f9c0e7b8d2a1f3e5d",
+      "category": "sast",
+      "name": "Use of a broken or risky cryptographic algorithm",
+      "description": "MD5 is used for hashing order ids.",
+      "cve": "semgrep_id:bandit.B303-1:src/shop/legacy.py:12",
+      "severity": "Medium",
+      "scanner": {"id": "semgrep", "name": "Semgrep"},
+      "location": {"file": "src/shop/legacy.py", "start_line": 12, "end_line": 12},
+      "identifiers": [{"type": "semgrep_id", "name": "bandit.B303-1", "value": "bandit.B303-1"}]
+    }
+  ]
+}

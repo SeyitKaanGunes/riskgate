@@ -1,0 +1,54 @@
+# RiskGate CI/CD (docs/SPEC.md section 9; job definitions live in ci/).
+#
+# Merge request pipelines: lint, tests, scanners, image + SBOM, then riskgate:gate scores the change.
+# Default-branch pipelines: the same checks, then release, staging and the generated production rollout
+# (a child pipeline whose shape follows the merged MR's autonomy level).
+# Schedules: calibrate only.
+
+workflow:
+  name: "RiskGate $CI_PIPELINE_SOURCE $CI_COMMIT_REF_NAME"
+  rules:
+    # Duo Agent Platform flow sessions run as their own CI pipelines; never run this one for them.
+    - if: $CI_PIPELINE_SOURCE == "duo_workflow"
+      when: never
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+      variables:
+        SAST_DISABLED: "true"
+        SECRET_DETECTION_DISABLED: "true"
+        DEPENDENCY_SCANNING_DISABLED: "true"
+        CONTAINER_SCANNING_DISABLED: "true"
+    # Release tags are created by the `release` job of a default-branch pipeline that already ran.
+    - if: $CI_COMMIT_TAG
+      when: never
+    # Feature branches only get merge request pipelines, so an open MR never runs twice.
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+stages:
+  - lint
+  - test
+  - secure
+  - package
+  - gate
+  - release
+  - deploy
+  - rollout
+  - report
+
+variables:
+  AST_ENABLE_MR_PIPELINES: "true"
+  SECRET_DETECTION_EXCLUDED_PATHS: "tests/engine/fixtures"
+
+# A new commit on an MR cancels the previous pipeline, but only until a non-interruptible job (image
+# push and signing, release, deploy, rollout) has started.
+default:
+  interruptible: true
+
+include:
+  - local: ci/common.yml
+  - local: ci/rules.yml
+  - local: ci/checks.yml
+  - local: ci/security.yml
+  - local: ci/package.yml
+  - local: ci/gate.yml
+  - local: ci/delivery.yml

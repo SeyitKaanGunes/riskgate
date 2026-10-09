@@ -1,0 +1,10 @@
+{# A horizontal bar growing from a baseline: 4px rounded data end, square at the baseline. #}
+{% macro bar(width, fill, title) %}
+<svg aria-hidden="true" focusable="false">
+  <line class="base" x1="0.5" y1="0" x2="0.5" y2="16"/>
+  {% if width > 0 %}
+  <rect class="fill-{{ fill }}" x="0" y="2" width="{{ width }}%" height="12" rx="4"><title>{{ title }}</title></rect>
+  <rect class="fill-{{ fill }}" x="0" y="2" width="4" height="12"/>
+  {% endif %}
+</svg>
+{% endmacro %}

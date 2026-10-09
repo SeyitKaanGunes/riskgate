@@ -1,0 +1,189 @@
+{% extends "base.html" %}
+{% from "_macros.html" import bar %}
+{% block title %}Autonomy Ledger{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Autonomy Ledger</h1>
+    <p class="lede">Every RiskGate decision and what happened in production. Rollout outcomes feed per-area trust back into the next decision.</p>
+  </div>
+</div>
+
+<section class="grid kpis" aria-label="Key figures">
+  <div class="card kpi">
+    <div class="label">Decisions</div>
+    <div class="value">{{ stats.decisions }}</div>
+    <div class="sub">{{ stats.by_outcome.promoted }} promoted · {{ stats.by_outcome.rolled_back }} rolled back</div>
+  </div>
+  <div class="card kpi">
+    <div class="label">Hands-off share</div>
+    <div class="value">{{ stats.hands_off_share | pct }}</div>
+    <div class="sub">shipped with no human in the loop</div>
+  </div>
+  <div class="card kpi">
+    <div class="label">Rollback rate</div>
+    <div class="value">{{ stats.rollback_rate | pct }}</div>
+    <div class="sub">{{ stats.by_outcome.rolled_back }} of {{ stats.rollouts_finished }} finished rollouts</div>
+  </div>
+  <div class="card kpi">
+    <div class="label">Median time to production</div>
+    <div class="value">{{ stats.median_minutes_to_promotion | minutes }}</div>
+    <div class="sub">from gate decision to promotion</div>
+  </div>
+</section>
+
+{% if not recent %}
+<section class="card empty">
+  <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 9h10M7 13h6"/></svg>
+  <h2>No decisions recorded yet</h2>
+  <p>The CI gate records a decision here for every RiskGate merge request, and the rollout pipeline adds its outcome. Run a pipeline on a RiskGate MR, or start the Ledger locally with <code>RISKGATE_SEED_DEMO=1</code> to explore sample data.</p>
+</section>
+{% else %}
+<div class="grid {{ 'two' if show_calibration else '' }}">
+  <section class="card" aria-labelledby="dist-title">
+    <div class="card-head">
+      <h2 id="dist-title">Autonomy distribution</h2>
+      <p>{{ stats.decisions }} decisions</p>
+    </div>
+    <div class="hbars">
+      {% for row in autonomy_rows %}
+      {% set tone = row.level | autonomy_tone %}
+      <div class="hbar{{ ' zero' if not row.count else '' }}">
+        <div class="name"><span class="dot tone-{{ tone }}" aria-hidden="true"></span><span>{{ row.level | autonomy_label }}</span></div>
+        {{ bar(row.width, tone, (row.level | autonomy_label) ~ ': ' ~ row.count ~ ' decisions') }}
+        <div class="val">{{ row.count }}<span class="muted">{{ row.share | pct }}</span></div>
+      </div>
+      {% endfor %}
+    </div>
+    <p class="legend-note">
+      {% for level, meaning in AUTONOMY_MEANING.items() %}<b>{{ level | autonomy_label }}</b> {{ meaning }}{{ '. ' if not loop.last else '.' }}{% endfor %}
+    </p>
+    <h3 class="sub-title">Outcomes</h3>
+    <div class="hbars">
+      {% for row in outcome_rows %}
+      <div class="hbar{{ ' zero' if not row.count else '' }}">
+        <div class="name"><span class="dot tone-{{ row.tone }}" aria-hidden="true"></span><span>{{ row.label }}</span></div>
+        {{ bar(row.width, row.tone, row.label ~ ': ' ~ row.count ~ ' decisions') }}
+        <div class="val">{{ row.count }}<span class="muted">{{ row.share | pct }}</span></div>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  {% if show_calibration %}
+  <section class="card" aria-labelledby="cal-title">
+    <div class="card-head">
+      <h2 id="cal-title">Calibration</h2>
+      <p>{% if calibration.finished %}{{ calibration.finished }} finished rollouts · Brier {{ calibration.brier_score | score }}{% else %}predicted risk vs observed rollbacks{% endif %}</p>
+    </div>
+    {% if calibration.finished %}
+    {% set c = cal_chart %}
+    <svg class="chart" viewBox="0 0 {{ c.width }} {{ c.height }}" role="img" aria-labelledby="cal-title cal-desc">
+      <desc id="cal-desc">Mean predicted risk score per score bin against the observed rollback rate. Points on the diagonal are perfectly calibrated.</desc>
+      {% for t in c.y_ticks %}
+      <line class="gridline" x1="{{ c.left }}" x2="{{ c.right }}" y1="{{ t.pos }}" y2="{{ t.pos }}"/>
+      <text x="{{ c.left - 8 }}" y="{{ t.pos }}" text-anchor="end" dominant-baseline="middle">{{ t.label }}</text>
+      {% endfor %}
+      {% for t in c.x_ticks %}
+      <text x="{{ t.pos }}" y="{{ c.bottom + 16 }}" text-anchor="middle">{{ t.label }}</text>
+      {% endfor %}
+      <line class="axis" x1="{{ c.left }}" x2="{{ c.right }}" y1="{{ c.bottom }}" y2="{{ c.bottom }}"/>
+      <line class="diag" x1="{{ c.diagonal.x1 }}" y1="{{ c.diagonal.y1 }}" x2="{{ c.diagonal.x2 }}" y2="{{ c.diagonal.y2 }}"/>
+      <text x="{{ c.diagonal_label.x }}" y="{{ c.diagonal_label.y }}" text-anchor="middle" transform="rotate({{ c.diagonal_label.angle }} {{ c.diagonal_label.x }} {{ c.diagonal_label.y }})">perfect calibration</text>
+      {% for p in c.points %}
+      <circle class="pt" cx="{{ p.cx }}" cy="{{ p.cy }}" r="{{ p.r }}"><title>Scores {{ '%.1f' | format(p.lower) }}–{{ '%.1f' | format(p.upper) }}: {{ p.count }} rollouts, mean predicted {{ p.mean_predicted | score }}, observed rollback rate {{ p.observed_rollback_rate | pct }}</title></circle>
+      <text class="pt-label" x="{{ p.cx }}" y="{{ p.label_y }}" text-anchor="middle">n={{ p.count }}</text>
+      {% endfor %}
+      <text class="axis-title" x="{{ (c.left + c.right) / 2 }}" y="{{ c.height - 6 }}" text-anchor="middle">Predicted risk (mean score in bin)</text>
+      <text class="axis-title" transform="translate(12 {{ (c.top + c.bottom) / 2 }}) rotate(-90)" text-anchor="middle">Observed rollback rate</text>
+    </svg>
+    <details>
+      <summary>Show bins as a table</summary>
+      <div class="table-wrap">
+      <table class="compact">
+        <thead><tr><th>Score bin</th><th class="r">Rollouts</th><th class="r">Mean predicted</th><th class="r">Observed rollbacks</th></tr></thead>
+        <tbody>
+          {% for b in calibration.bins %}
+          <tr><td class="num nowrap">{{ '%.1f' | format(b.lower) }}–{{ '%.1f' | format(b.upper) }}</td><td class="r num">{{ b.count }}</td><td class="r num">{{ b.mean_predicted | score }}</td><td class="r num">{{ b.observed_rollback_rate | pct }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      </div>
+    </details>
+    {% else %}
+    <div class="empty">
+      <h2>No finished rollouts yet</h2>
+      <p>Calibration compares predicted risk with real outcomes. It appears once rollouts are promoted or rolled back.</p>
+    </div>
+    {% endif %}
+  </section>
+  {% endif %}
+</div>
+
+<section class="card" aria-labelledby="trust-title">
+  <div class="card-head">
+    <h2 id="trust-title">Runtime trust by code area</h2>
+    <p>Posterior failure rate, Beta(1, 9) prior over promoted vs rolled-back rollouts</p>
+  </div>
+  {% if trust_rows %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Area</th><th class="r">Promoted</th><th class="r">Rolled back</th><th>Failure rate</th><th>Trust</th></tr></thead>
+      <tbody>
+        {% for row in trust_rows %}
+        <tr>
+          <td><code>{{ row.area | area_label }}</code></td>
+          <td class="r num">{{ row.successes }}</td>
+          <td class="r num">{{ row.failures }}</td>
+          <td>
+            <div class="meter">
+              <svg aria-hidden="true" focusable="false"><rect class="trk" x="0" y="0" width="100%" height="8" rx="4"/>{% if row.width %}<rect class="fill-{{ row.tone }}" x="0" y="0" width="{{ row.width }}%" height="8" rx="4"/>{% endif %}</svg>
+              <span class="num">{{ row.failure_rate | pct(1) }}</span>
+            </div>
+          </td>
+          <td><span class="badge tone-{{ row.tone }}">{{ row.label }}</span></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty">
+    <h2>No rollout outcomes yet</h2>
+    <p>Areas earn trust from promoted rollouts and lose it on rollbacks. Until then every area uses the 10% prior.</p>
+  </div>
+  {% endif %}
+</section>
+
+<section class="card" aria-labelledby="recent-title">
+  <div class="card-head">
+    <h2 id="recent-title">Recent decisions</h2>
+    <p>Newest activity first</p>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>MR</th><th>Change</th><th class="r">Score</th><th>Autonomy</th><th>Outcome</th><th class="hide-sm">Top drivers</th><th>Decided</th><th>Links</th></tr>
+      </thead>
+      <tbody>
+        {% for row in recent %}
+        <tr>
+          <td class="nowrap"><a href="/decisions/{{ row.mr_iid }}">!{{ row.mr_iid }}</a></td>
+          <td class="title-cell">
+            {% if row.title %}<a class="t" href="/decisions/{{ row.mr_iid }}">{{ row.title }}</a>{% endif %}
+            <span class="a">{{ row.areas | map('area_label') | join(', ') if row.areas else 'no areas' }}</span>
+          </td>
+          <td class="r num">{{ row.score | score }}</td>
+          <td><span class="badge tone-{{ row.autonomy | autonomy_tone }}">{{ row.autonomy | autonomy_label }}</span></td>
+          <td><span class="badge tone-{{ row.outcome | outcome_tone }}">{{ row.outcome | outcome_label }}</span></td>
+          <td class="hide-sm small drivers">{{ row.drivers | map('humanize') | join(', ') or '—' }}</td>
+          <td class="nowrap small muted">{{ row.when | when }}</td>
+          <td class="links">{% for link in row.links %}<a href="{{ link.href }}" target="_blank" rel="noopener noreferrer">{{ link.label }}</a>{% endfor %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

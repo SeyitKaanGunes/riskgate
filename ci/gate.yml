@@ -1,0 +1,32 @@
+# The risk gate (merge request pipelines only). It scores the change from tests, coverage, scanner
+# reports, the image SBOM, the agent's semantic review and the Ledger's area trust, then labels the MR,
+# upserts the report note and sets auto-merge for hands-off and supervised changes.
+# Without RISKGATE_GITLAB_TOKEN every write is skipped and the job still succeeds.
+riskgate:gate:
+  extends: [.python-git, .riskgate:id-token, .rules:mr]
+  stage: gate
+  variables:
+    GIT_DEPTH: "0"  # git diff $CI_MERGE_REQUEST_DIFF_BASE_SHA...$CI_COMMIT_SHA needs the merge base
+  needs:
+    - job: test
+    - job: sbom:image
+    - job: semgrep-sast
+      optional: true
+    - job: kics-iac-sast
+      optional: true
+    - job: secret_detection
+      optional: true
+    - job: dependency-scanning
+      optional: true
+    - job: container_scanning
+      optional: true
+  script:
+    - >-
+      riskgate gate --reports-dir security --coverage coverage.xml --sbom gl-sbom-image.cdx.json
+      --out-dir riskgate-out
+  artifacts:
+    when: always
+    expire_in: 90 days
+    paths: [riskgate-out/]
+    reports:
+      dotenv: riskgate-out/riskgate.env

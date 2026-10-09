@@ -1,0 +1,22 @@
+version: 1
+gitlab:
+  url: https://gitlab.com
+  project_path: ""            # e.g. gitlab-ai-hackathon/transcend-october-2026/12345/showcase (filled at setup)
+gcp:
+  enabled: false
+  project_id: ""
+  project_number: ""
+  region: us-central1
+  artifact_repo: riskgate     # Artifact Registry docker repo name
+  wif_provider: ""            # projects/<NUM>/locations/global/workloadIdentityPools/<POOL>/providers/<PROV>
+  deployer_service_account: ""
+services:
+  staging: riskgate-ledger-staging
+  production: riskgate-ledger
+  ops: riskgate-ops
+urls:
+  ledger_staging: ""
+  ledger_production: ""
+  ops: ""
+oidc:
+  audience: riskgate

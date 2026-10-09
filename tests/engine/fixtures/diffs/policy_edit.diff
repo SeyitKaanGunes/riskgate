@@ -1,0 +1,11 @@
+diff --git a/.riskgate/policy.yml b/.riskgate/policy.yml
+index e60c729..95cdd0f 100644
+--- a/.riskgate/policy.yml
++++ b/.riskgate/policy.yml
+@@ -1,5 +1,5 @@
+ version: 1
+ thresholds:
+-  hands_off_below: 0.30
++  hands_off_below: 0.45
+   assisted_at_or_above: 0.70
+ bias: -2.4

@@ -1,0 +1,26 @@
+# Copy to terraform.tfvars (gitignored) only for the optional knobs below. bootstrap.sh passes
+# project_id, region, gitlab_project_id, gitlab_namespace_id, image and ops_image as -var flags,
+# which take precedence over this file.
+
+# Required (normally passed by bootstrap.sh).
+project_id        = "riskgate-demo-2026"
+gitlab_project_id = "81234567" # numeric ID of gitlab-ai-hackathon/transcend-october-2026/<user_id>/showcase
+
+# Optional: also pin the parent group (the <user_id> subgroup) in the WIF condition.
+# gitlab_namespace_id = "12345678"
+
+# region            = "us-central1"
+# firestore_location = "us-central1"
+
+# riskgate-ops: 1 warm instance avoids MCP cold starts (about $10/month); 0 is free when idle.
+# ops_min_instances = 1
+
+# Accept the legacy <hash>.a.run.app hostname of riskgate-ops too (see the cloud_run_service_urls output).
+# ops_extra_allowed_hosts = ["riskgate-ops-abcdefghij-uc.a.run.app"]
+
+# Only if your CI uses a fixed id_tokens audience instead of the wif_audience output.
+# wif_allowed_audiences = ["https://gitlab.com"]
+
+# Never put ops_keys_secret_value here. Only the very first apply reads it (as the environment
+# variable TF_VAR_ops_keys_secret_value); usually let OpenTofu generate the keys and rotate them
+# later with "gcloud secrets versions add riskgate-ops-keys".

@@ -1,0 +1,92 @@
+version: 1
+thresholds:
+  hands_off_below: 0.30
+  assisted_at_or_above: 0.70
+bias: -2.4
+weights:
+  diff_size: 1.2            # log1p(lines added+removed) / log1p(800), clipped to [0,1]
+  files_changed: 0.6        # files / 25, clipped
+  sensitive_paths: 1.2      # 0 if none; else max(0.5, share of changed files matching sensitive_paths)
+  dependency_changes: 0.8   # 1 if any dependency manifest changed
+  new_dependencies: 1.0     # new SBOM components vs main baseline / 5, clipped
+  vulnerabilities: 3.0      # sum over findings of severity weight, clipped to 1
+  missing_tests: 0.8        # 1 if src/**/*.py changed and no tests/** changed
+  tests_weakened: 2.0       # 0..1 heuristic, see 4.2
+  coverage_drop: 1.0        # (baseline_pct - current_pct) / 5, clipped
+  fix_attempts: 0.6         # attempts / 3, clipped
+  area_failure_rate: 1.5    # max posterior failure rate of touched areas / 0.5, clipped
+  semantic_risk: 2.5        # LLM review score 0..1; missing -> 0.5 and recorded in missing_inputs
+severity_weights: { critical: 1.0, high: 0.6, medium: 0.25, low: 0.05, info: 0.0, unknown: 0.1 }
+disagreement:
+  threshold: 0.45           # |semantic_score - hard_score| >= threshold -> escalate one level
+sensitive_paths:
+  - "infra/**"
+  - "Dockerfile"
+  - ".gitlab-ci.yml"
+  - "ci/**"
+  - ".gitlab/**"
+  - ".riskgate/**"
+  - "flows/**"
+  - "agents/**"
+  - "src/riskgate/scoring.py"
+  - "src/riskgate/policy.py"
+  - "src/riskgate/auth.py"
+  - "**/migrations/**"
+dependency_manifests: ["pyproject.toml", "uv.lock", "requirements*.txt", "package.json", "package-lock.json"]
+test_paths: ["tests/**", "**/test_*.py", "**/*_test.py"]
+code_paths: ["src/**/*.py"]
+license_denylist: ["GPL-2.0", "GPL-2.0-only", "GPL-2.0-or-later", "GPL-3.0", "GPL-3.0-only", "GPL-3.0-or-later", "AGPL-3.0", "AGPL-3.0-only", "AGPL-3.0-or-later", "SSPL-1.0"]
+hard_rules:
+  - name: secret-detected
+    when: { secrets_found: true }
+    autonomy: assisted
+    reason: "Secret Detection reported a possible leaked credential."
+  - name: critical-vulnerability
+    when: { min_severity: critical }
+    autonomy: assisted
+    reason: "A critical vulnerability is reported on this change."
+  - name: license-violation
+    when: { license_violation: true }
+    autonomy: assisted
+    reason: "A new dependency has a license on the deny list."
+  - name: self-modification
+    when: { paths_match: [".riskgate/**", ".gitlab-ci.yml", "ci/**", ".gitlab/duo/**", "flows/**", "agents/**", "src/riskgate/scoring.py", "src/riskgate/policy.py", "src/riskgate/auth.py"] }
+    autonomy: assisted
+    reason: "The change edits RiskGate's own guardrails; agents may not relax their own gate."
+  - name: infrastructure
+    when: { paths_match: ["infra/**", "Dockerfile"] }
+    min_autonomy: supervised
+    reason: "Infrastructure changes get a human before production."
+  - name: tests-weakened
+    when: { feature_at_least: { feature: tests_weakened, value: 0.5 } }
+    min_autonomy: supervised
+    reason: "Tests were removed or skipped."
+  - name: high-vulnerability
+    when: { min_severity: high }
+    min_autonomy: supervised
+    reason: "A high-severity vulnerability is reported."
+  - name: verified-revert
+    when: { is_verified_revert: true }
+    autonomy: hands-off
+    reason: "Verified revert of a change that failed in production."
+  - name: docs-only
+    when: { only_paths_match: ["docs/**", "**/*.md"] }
+    autonomy: hands-off
+    reason: "Documentation-only change."
+rollout:
+  canary_percent: { low_risk: 50, high_risk: 5 }      # interpolate linearly on score in [0,1], round to the nearest 5, clamp to [5, 50]
+  bake_minutes: { low_risk: 3, high_risk: 15 }        # interpolate, round to int
+  max_error_ratio: { low_risk: 0.05, high_risk: 0.01 } # interpolate, round to 4 decimals
+  max_p95_ms: 1200
+  min_requests: 30
+  synthetic_rps: 2
+flow:
+  max_fix_attempts: 2
+  max_pipeline_wait_minutes: 45
+  plan_approval_on_risk: ["high"]     # planner-predicted risk values that need a human plan approval
+calibration:
+  min_decisions: 10
+  max_handsoff_failure_rate: 0.10     # above this, propose lowering hands_off_below by 0.05
+  raise_step: 0.02                    # with zero hands-off failures over min_decisions, propose raising by this much (max 0.40)
+slo:
+  smoke_paths: ["/health", "/version", "/api/stats"]

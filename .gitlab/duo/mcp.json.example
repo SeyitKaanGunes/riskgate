@@ -1,0 +1,20 @@
+{
+  "mcpServers": {
+    "riskgate-ops": {
+      "type": "http",
+      "url": "https://riskgate-ops-<PROJECT_NUMBER>.<REGION>.run.app/mcp",
+      "headers": {
+        "Authorization": "Bearer <secret of a reader or operator entry in RISKGATE_OPS_KEYS>"
+      },
+      "approvedTools": [
+        "get_service_health",
+        "list_revisions",
+        "get_traffic",
+        "get_decision",
+        "get_area_trust",
+        "explain_policy"
+      ],
+      "timeoutMs": 120000
+    }
+  }
+}

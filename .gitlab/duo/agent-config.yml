@@ -1,0 +1,24 @@
+# Execution environment of RiskGate's GitLab Duo flows (the CI job that runs each flow session).
+# GitLab reads this file from the default branch only. setup_script runs with the triggering user's
+# credentials, outside the sandbox, so this file is a guarded path: the self-modification rule forces
+# changes to it to `assisted`, and CODEOWNERS should own it.
+# `image` is omitted on purpose: the default workflow image ships python3 (3.12), git and glab.
+setup_script:
+  - python3 -m pip install --quiet --disable-pip-version-check --cache-dir .cache/pip .
+  - python3 -c "import riskgate.flowctl"
+cache:
+  key:
+    files:
+      - pyproject.toml
+      - uv.lock
+    prefix: riskgate
+  paths:
+    - .cache/pip
+network_policy:
+  allowed_domains:
+    - "*.run.app"  # riskgate-ops MCP server and the Autonomy Ledger on Cloud Run
+    - pypi.org
+    - files.pythonhosted.org
+id_tokens:
+  RISKGATE_ID_TOKEN:
+    aud: riskgate  # verified by the Ledger and riskgate-ops (RISKGATE_OIDC_AUDIENCE)

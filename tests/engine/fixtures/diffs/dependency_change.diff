@@ -1,0 +1,44 @@
+diff --git a/pyproject.toml b/pyproject.toml
+index 2e2c420..17ed325 100644
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -3,4 +3,5 @@ name = "shop"
+ version = "0.1.0"
+ dependencies = [
+   "httpx>=0.28",
++  "readline-gpl>=6.2",
+ ]
+diff --git a/src/shop/cli.py b/src/shop/cli.py
+new file mode 100644
+index 0000000..d4098a5
+--- /dev/null
++++ b/src/shop/cli.py
+@@ -0,0 +1,5 @@
++import readline_gpl
++
++
++def prompt() -> str:
++    return readline_gpl.input("> ")
+diff --git a/tests/shop/test_cli.py b/tests/shop/test_cli.py
+new file mode 100644
+index 0000000..d8fb458
+--- /dev/null
++++ b/tests/shop/test_cli.py
+@@ -0,0 +1,5 @@
++from shop import cli
++
++
++def test_prompt_exists():
++    assert callable(cli.prompt)
+diff --git a/uv.lock b/uv.lock
+index 186b732..41494f8 100644
+--- a/uv.lock
++++ b/uv.lock
+@@ -3,3 +3,7 @@ version = 1
+ [[package]]
+ name = "httpx"
+ version = "0.28.1"
++
++[[package]]
++name = "readline-gpl"
++version = "6.2.4"

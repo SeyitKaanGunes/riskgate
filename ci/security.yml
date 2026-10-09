@@ -1,0 +1,65 @@
+# GitLab security scanners (stable templates). AST_ENABLE_MR_PIPELINES (set in .gitlab-ci.yml) makes them
+# run in merge request pipelines. Running them and downloading their JSON reports works on every tier;
+# the MR widget and the vulnerability report need Ultimate. riskgate:gate reads the reports.
+#
+# Several scanners write files with the same name (semgrep and KICS both write gl-sast-report.json;
+# container scanning and dependency scanning both write gl-dependency-scanning-report.json). Artifacts of
+# all `needs` land in one directory, so every scanner also keeps a copy named after its job in security/,
+# and the gate reads only that directory.
+include:
+  - template: Jobs/SAST.gitlab-ci.yml
+  - template: Jobs/SAST-IaC.gitlab-ci.yml
+  - template: Jobs/Secret-Detection.gitlab-ci.yml
+  - template: Jobs/Container-Scanning.gitlab-ci.yml
+  - template: Jobs/Dependency-Scanning.v2.gitlab-ci.yml
+    inputs:
+      stage: secure
+      include_dev_dependencies: false
+
+.riskgate:collect-reports:
+  after_script:
+    - mkdir -p security
+    - >-
+      for report in gl-*-report.json; do
+      if [ -f "$report" ]; then cp "$report" "security/${report%-report.json}-${CI_JOB_NAME_SLUG}-report.json"; fi;
+      done
+
+# Base job of semgrep-sast and the other SAST analyzers.
+sast:
+  stage: secure
+  after_script: !reference [.riskgate:collect-reports, after_script]
+  artifacts:
+    paths: [gl-sast-report.json, security/]
+
+# Base job of kics-iac-sast (OpenTofu and the Dockerfile).
+iac-sast:
+  stage: secure
+  after_script: !reference [.riskgate:collect-reports, after_script]
+  artifacts:
+    paths: [gl-sast-report.json, security/]
+
+# Base job of secret_detection. Fixtures under tests/engine/fixtures contain fake credentials on purpose
+# (SECRET_DETECTION_EXCLUDED_PATHS in .gitlab-ci.yml).
+.secret-analyzer:
+  stage: secure
+  after_script: !reference [.riskgate:collect-reports, after_script]
+  artifacts:
+    paths: [gl-secret-detection-report.json, security/]
+
+dependency-scanning:
+  after_script: !reference [.riskgate:collect-reports, after_script]
+  artifacts:
+    paths: ["**/gl-sbom-*.cdx.json", gl-dependency-scanning-report.json, security/]
+
+# Scans the image that build:image pushed for this commit, so it runs in the package stage after it.
+container_scanning:
+  stage: package
+  needs:
+    - job: build:image
+      artifacts: false
+  variables:
+    CS_IMAGE: "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA"
+    CS_DOCKERFILE_PATH: Dockerfile
+  after_script: !reference [.riskgate:collect-reports, after_script]
+  artifacts:
+    paths: [gl-container-scanning-report.json, gl-dependency-scanning-report.json, "**/gl-sbom-*.cdx.json", security/]

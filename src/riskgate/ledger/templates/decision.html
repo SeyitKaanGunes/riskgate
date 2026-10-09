@@ -1,0 +1,174 @@
+{% extends "base.html" %}
+{% from "_macros.html" import bar %}
+{% block title %}!{{ record.mr_iid }} decision{% endblock %}
+{% block styles %}
+.crumb { display: inline-block; font-size: 13px; margin-bottom: 10px; }
+.head-badges { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+.head-badges .meta { font-size: 13px; color: var(--muted); }
+.kpi .value.sm { font-size: 22px; }
+.hbar.contrib { grid-template-columns: minmax(130px, 34%) minmax(0, 1fr) 64px; }
+.hbar .name small { display: block; color: var(--muted); font-size: 12px; }
+.hbar .name > div { min-width: 0; }
+.driver-mark { font-size: 11px; color: var(--accent-ink); font-weight: 600; margin-left: 4px; }
+.rules { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.rules li { display: grid; gap: 4px; }
+.rules .rule-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.rules p { margin: 0; color: var(--ink-2); font-size: 14px; }
+.facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; font-size: 14px; }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; min-width: 0; }
+.timeline { list-style: none; margin: 0; padding: 0; position: relative; }
+.timeline li { position: relative; padding: 0 0 16px 24px; }
+.timeline li::before { content: ""; position: absolute; left: 4.5px; top: 14px; bottom: -2px; width: 1px; background: var(--grid); }
+.timeline li:last-child { padding-bottom: 0; }
+.timeline li:last-child::before { display: none; }
+.timeline .dot { position: absolute; left: 0; top: 5px; }
+.timeline .ev-title { font-weight: 550; }
+.timeline .superseded .ev-title { color: var(--muted); font-weight: 500; }
+.timeline .ev-meta { font-size: 13px; color: var(--muted); }
+.timeline .ev-detail { font-size: 14px; color: var(--ink-2); margin-top: 2px; overflow-wrap: anywhere; }
+.link-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 14px; }
+.link-list a { overflow-wrap: anywhere; }
+{% endblock %}
+{% block content %}
+{% set ctx = record.context or {} %}
+<a class="crumb" href="/">← All decisions</a>
+<div class="page-head">
+  <div>
+    <h1>!{{ record.mr_iid }}{% if ctx.mr_title %} · {{ ctx.mr_title }}{% else %} · merge request decision{% endif %}</h1>
+    <div class="head-badges">
+      <span class="badge tone-{{ record.autonomy | autonomy_tone }}">{{ record.autonomy | autonomy_label }}</span>
+      <span class="badge tone-{{ record.outcome | outcome_tone }}">{{ record.outcome | outcome_label }}</span>
+      <span class="meta">Decided {{ (ctx.created_at or record.recorded_at) | when }}{% if ctx.sha %} · commit <code>{{ ctx.sha | short_sha }}</code>{% endif %}{% if record.policy %} · policy v{{ record.policy.version }}{% endif %}</span>
+    </div>
+  </div>
+</div>
+
+<section class="grid kpis" aria-label="Decision summary">
+  <div class="card kpi">
+    <div class="label">Risk score</div>
+    <div class="value num">{{ record.score | score }}</div>
+    <div class="sub">hard {{ record.hard_score | score }} · semantic {{ record.semantic_score | score }}</div>
+  </div>
+  <div class="card kpi">
+    <div class="label">Autonomy</div>
+    <div class="value sm">{{ record.autonomy | autonomy_label }}</div>
+    <div class="sub">{{ AUTONOMY_MEANING.get(record.autonomy, 'stopped by a human') | capitalize }}{% if record.band_autonomy and record.band_autonomy != record.autonomy %}; score band said {{ record.band_autonomy | autonomy_label }}{% endif %}</div>
+  </div>
+  <div class="card kpi">
+    <div class="label">Rollout plan</div>
+    {% if rollout %}
+    <div class="value sm">{{ rollout.canary_percent }}% canary</div>
+    <div class="sub">bake {{ rollout.bake_minutes }} min · error budget {{ rollout.max_error_ratio | pct(1) }} · p95 ≤ {{ rollout.max_p95_ms }} ms · {{ rollout.promotion | humanize }} promotion</div>
+    {% else %}
+    <div class="value sm">—</div>
+    <div class="sub">no rollout plan recorded</div>
+    {% endif %}
+  </div>
+  <div class="card kpi">
+    <div class="label">Outcome</div>
+    <div class="value sm">{{ record.outcome | outcome_label }}</div>
+    <div class="sub">{% if record.outcome_at %}{{ record.outcome_at | when }}{% else %}no rollout yet{% endif %}{% if record.release %} · release {{ record.release }}{% endif %}</div>
+  </div>
+</section>
+
+<div class="grid two">
+  <section class="card" aria-labelledby="contrib-title">
+    <div class="card-head">
+      <h2 id="contrib-title">What drove the score</h2>
+      <p>contribution = normalized value × policy weight</p>
+    </div>
+    {% set active = contributions | selectattr('contribution', 'gt', 0) | list %}
+    {% set idle = contributions | rejectattr('contribution', 'gt', 0) | map(attribute='feature') | map('humanize') | list %}
+    {% if active %}
+    <div class="hbars">
+      {% for row in active %}
+      <div class="hbar contrib">
+        <div class="name">
+          <div>
+            <span>{{ row.feature | humanize }}</span>{% if row.driver %}<span class="driver-mark">top driver</span>{% endif %}
+            <small>raw {{ row.raw | num }} · value {{ row.value | num }} × {{ row.weight | num }}</small>
+          </div>
+        </div>
+        {{ bar(row.width, 'accent', (row.feature | humanize) ~ ': +' ~ (row.contribution | score)) }}
+        <div class="val">+{{ '%.2f' | format(row.contribution) }}</div>
+      </div>
+      {% endfor %}
+    </div>
+    {% if idle %}
+    <p class="legend-note">No contribution: {{ idle | join(', ') }}.</p>
+    {% endif %}
+    {% if record.missing_inputs %}
+    <p class="legend-note">Missing inputs: {{ record.missing_inputs | join(', ') }} (scored with neutral defaults).</p>
+    {% endif %}
+    {% else %}
+    <div class="empty"><p>No feature raised the score for this decision.</p></div>
+    {% endif %}
+  </section>
+
+  <section class="card" aria-labelledby="rules-title">
+    <div class="card-head">
+      <h2 id="rules-title">Policy rules</h2>
+      <p>hard rules override the score band</p>
+    </div>
+    {% if record.fired_rules %}
+    <ul class="rules">
+      {% for rule in record.fired_rules %}
+      <li>
+        <div class="rule-head"><code>{{ rule.name }}</code><span class="chip">{{ rule.effect }}</span></div>
+        <p>{{ rule.reason }}</p>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="muted">No hard rule fired; the score band set the autonomy level.</p>
+    {% endif %}
+
+    <h3 class="sub-title">Findings and supply chain</h3>
+    {% set fs = record.findings_summary or {} %}
+    {% set sc = record.supply_chain or {} %}
+    <dl class="facts">
+      <dt>Findings</dt>
+      <dd class="num">{% if fs %}{% for key in ['critical', 'high', 'medium', 'low', 'secrets'] %}{{ key }} {{ fs.get(key, 0) }}{{ ' · ' if not loop.last else '' }}{% endfor %}{% else %}—{% endif %}</dd>
+      <dt>New packages</dt>
+      <dd>{{ sc.new_components | join(', ') if sc.new_components else 'none' }}</dd>
+      <dt>License issues</dt>
+      <dd>{% if sc.license_violations %}{% for v in sc.license_violations %}{{ v.component if v is mapping else v }}{% if v is mapping and v.license %} ({{ v.license }}){% endif %}{{ ', ' if not loop.last else '' }}{% endfor %}{% else %}none{% endif %}</dd>
+      <dt>Areas</dt>
+      <dd>{% for a in record.areas or [] %}<code>{{ a | area_label }}</code>{{ ', ' if not loop.last else '' }}{% else %}—{% endfor %}</dd>
+    </dl>
+  </section>
+</div>
+
+<div class="grid two">
+  <section class="card" aria-labelledby="timeline-title">
+    <div class="card-head">
+      <h2 id="timeline-title">Timeline</h2>
+      <p>decisions and rollout outcomes</p>
+    </div>
+    <ol class="timeline">
+      {% for ev in events %}
+      <li class="{{ 'superseded' if ev.superseded else '' }}">
+        <span class="dot tone-{{ ev.tone }}" aria-hidden="true"></span>
+        <div class="ev-title">{{ ev.title }}{% if ev.superseded %} <span class="small">(superseded)</span>{% endif %}</div>
+        <div class="ev-meta">{{ ev.at | when }}{% if ev.kind == 'decision' and ev.detail %} · {{ ev.detail }}{% endif %}</div>
+        {% if ev.kind == 'outcome' and ev.detail %}<div class="ev-detail">{{ ev.detail }}</div>{% endif %}
+      </li>
+      {% endfor %}
+    </ol>
+  </section>
+
+  <section class="card" aria-labelledby="links-title">
+    <div class="card-head">
+      <h2 id="links-title">Evidence</h2>
+      <p>where this decision came from</p>
+    </div>
+    <ul class="link-list">
+      {% for link in links %}
+      <li><a href="{{ link.href }}" target="_blank" rel="noopener noreferrer">{{ link.label }}</a> <span class="muted small">{{ link.href }}</span></li>
+      {% endfor %}
+      <li><a href="/api/decisions/{{ record.mr_iid }}">Decision JSON</a> <span class="muted small">riskgate.decision/v1 plus outcome trail</span></li>
+    </ul>
+  </section>
+</div>
+{% endblock %}

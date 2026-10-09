@@ -1,0 +1,15 @@
+diff --git a/infra/terraform/main.tf b/infra/terraform/main.tf
+index 0a66840..e4fb2ad 100644
+--- a/infra/terraform/main.tf
++++ b/infra/terraform/main.tf
+@@ -4,8 +4,8 @@ resource "google_cloud_run_v2_service" "shop" {
+ 
+   template {
+     scaling {
+-      min_instance_count = 0
+-      max_instance_count = 3
++      min_instance_count = 1
++      max_instance_count = 5
+     }
+     containers {
+       image = var.image

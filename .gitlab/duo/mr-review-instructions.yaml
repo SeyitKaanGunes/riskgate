@@ -1,0 +1,53 @@
+# Custom instructions for GitLab Duo Code Review on RiskGate merge requests.
+# Each entry applies to the files matched by fileFilters ("!" excludes).
+instructions:
+  - name: RiskGate guardrails
+    fileFilters:
+      - ".riskgate/**"
+      - ".gitlab-ci.yml"
+      - "ci/**"
+      - ".gitlab/duo/**"
+      - "flows/**"
+      - "agents/**"
+      - "src/riskgate/scoring.py"
+      - "src/riskgate/policy.py"
+      - "src/riskgate/auth.py"
+    instructions: |
+      These files are RiskGate's own guardrails; the self-modification rule forces this merge request
+      to assisted, so a human merges it. Help that human:
+      1. Flag any change that relaxes the gate: a higher hands_off_below or assisted_at_or_above, a lower
+         weight or severity weight, a removed or weakened hard rule, a narrower sensitive_paths or
+         paths_match list, or a larger canary_percent, bake or error budget for risky changes.
+      2. Flag a calibration change that does not match its rationale (only thresholds.hands_off_below may
+         change, by at most one step).
+      3. In flows and agents, flag new tools (especially write tools), prompts that drop the guarded-path
+         rule or the stopping condition, and literal {{ }} in prompts.
+      4. In CI, flag jobs that skip the risk gate, run deploys without the gate's dotenv, add
+         allow_failure to scanners or expose RISKGATE_GITLAB_TOKEN to untrusted jobs.
+
+  - name: Infrastructure
+    fileFilters:
+      - "infra/**"
+      - "Dockerfile"
+    instructions: |
+      1. Flag IAM bindings broader than one service and one role, new public ingress, and changes to the
+         Workload Identity Federation attribute condition (it must pin the GitLab project id).
+      2. Flag Cloud Run changes that remove min instances from the ops service or drop the lifecycle
+         ignore_changes on image and traffic (CI owns those).
+      3. In the Dockerfile, flag running as root, unpinned base images and missing HEALTHCHECK.
+
+  - name: Python source
+    fileFilters:
+      - "src/**/*.py"
+    instructions: |
+      1. Every behaviour change needs a test in tests/; point out the missing test.
+      2. HTTP goes through httpx with explicit timeouts; flag other clients, missing timeouts and
+         swallowed exceptions without a log line.
+      3. Flag secrets, tokens or ID tokens in logs, notes, exceptions or URLs.
+
+  - name: Tests
+    fileFilters:
+      - "tests/**/*.py"
+    instructions: |
+      Flag deleted tests, new skip or xfail markers, removed or loosened assertions and real network
+      calls (tests must mock HTTP with respx or injected transports).

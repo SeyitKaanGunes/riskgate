@@ -1,0 +1,26 @@
+{
+  "version": "15.1.4",
+  "scan": {
+    "analyzer": {"id": "gcs", "name": "GitLab Container Scanning", "vendor": {"name": "GitLab"}, "version": "8.2.0"},
+    "scanner": {"id": "trivy", "name": "Trivy", "vendor": {"name": "GitLab"}, "version": "0.57.0"},
+    "type": "container_scanning",
+    "start_time": "2026-10-09T10:02:00",
+    "end_time": "2026-10-09T10:02:30",
+    "status": "success"
+  },
+  "vulnerabilities": [
+    {
+      "id": "0b9e1f2a3c4d5e6f708192a3b4c5d6e7",
+      "name": "CVE-2024-5535 in openssl",
+      "description": "SSL_select_next_proto buffer overread.",
+      "severity": "High",
+      "solution": "Upgrade openssl to 3.0.14-1~deb12u1",
+      "location": {
+        "dependency": {"package": {"name": "openssl"}, "version": "3.0.13-1~deb12u1"},
+        "operating_system": "debian:12.7",
+        "image": "registry.gitlab.com/acme/shop:4b825dc6"
+      },
+      "identifiers": [{"type": "cve", "name": "CVE-2024-5535", "value": "CVE-2024-5535"}]
+    }
+  ]
+}

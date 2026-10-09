@@ -1,0 +1,18 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "serialNumber": "urn:uuid:3e671687-395b-41f5-a30f-a58921a69b79",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-10-08T12:00:00Z",
+    "tools": {"components": [{"type": "application", "author": "anchore", "name": "syft", "version": "1.42.4"}]},
+    "component": {"type": "container", "name": "registry.gitlab.com/acme/shop", "version": "sha256:1d2c"}
+  },
+  "components": [
+    {"type": "library", "name": "httpx", "version": "0.28.1", "purl": "pkg:pypi/httpx@0.28.1", "licenses": [{"license": {"id": "BSD-3-Clause"}}]},
+    {"type": "library", "name": "anyio", "version": "4.6.2", "purl": "pkg:pypi/anyio@4.6.2", "licenses": [{"license": {"id": "MIT"}}]},
+    {"type": "library", "name": "certifi", "version": "2024.8.30", "purl": "pkg:pypi/certifi@2024.8.30", "licenses": [{"license": {"name": "MPL-2.0"}}]},
+    {"type": "library", "name": "openssl", "version": "3.0.13-1~deb12u1", "purl": "pkg:deb/debian/openssl@3.0.13-1~deb12u1?distro=debian-12", "licenses": [{"license": {"id": "Apache-2.0"}}]},
+    {"type": "library", "name": "typing_extensions", "version": "4.12.2", "purl": "pkg:pypi/typing-extensions@4.12.2", "licenses": [{"expression": "PSF-2.0"}]}
+  ]
+}

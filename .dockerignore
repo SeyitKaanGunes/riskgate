@@ -1,0 +1,12 @@
+# Allowlist: the image build only needs the package sources, its metadata and the policy and config files.
+# Everything else (tests, docs, .venv, .git, infra, CI files, local run state) stays out of the context.
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!LICENSE
+!src/
+!.riskgate/policy.yml
+!.riskgate/config.yml
+**/__pycache__
+**/*.py[cod]

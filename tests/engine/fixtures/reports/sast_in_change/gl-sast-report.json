@@ -1,0 +1,32 @@
+{
+  "version": "15.1.4",
+  "scan": {
+    "analyzer": {"id": "semgrep", "name": "Semgrep", "vendor": {"name": "GitLab"}, "version": "6.3.1"},
+    "scanner": {"id": "semgrep", "name": "Semgrep", "vendor": {"name": "GitLab"}, "version": "1.90.0"},
+    "type": "sast",
+    "start_time": "2026-10-09T10:00:00",
+    "end_time": "2026-10-09T10:00:41",
+    "status": "success"
+  },
+  "vulnerabilities": [
+    {
+      "id": "1f2e3d4c5b6a79881726354453627181",
+      "category": "sast",
+      "name": "Improper neutralization of special elements used in an OS command",
+      "description": "subprocess call with shell=True",
+      "severity": "High",
+      "scanner": {"id": "semgrep", "name": "Semgrep"},
+      "location": {"file": "src/shop/cart.py", "start_line": 21, "end_line": 21},
+      "identifiers": [{"type": "semgrep_id", "name": "bandit.B602", "value": "bandit.B602"}]
+    },
+    {
+      "id": "1f2e3d4c5b6a79881726354453627182",
+      "category": "sast",
+      "name": "Use of assert detected",
+      "severity": "Low",
+      "scanner": {"id": "semgrep", "name": "Semgrep"},
+      "location": {"file": "src/shop/legacy.py", "start_line": 3, "end_line": 3},
+      "identifiers": [{"type": "semgrep_id", "name": "bandit.B101", "value": "bandit.B101"}]
+    }
+  ]
+}
