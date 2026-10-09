@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+dist/
+build/
+*.egg-info/
+
+# RiskGate runtime
+.riskgate/run/
+riskgate-out/
+release/
+calibration/
+child-pipeline.yml
+*.db
+
+# Infra
+infra/terraform/.terraform/
+infra/terraform/*.tfstate*
+infra/terraform/*.tfplan
+infra/terraform/.terraform.lock.hcl.bak
+*.tfvars
+!infra/terraform/*.tfvars.example
+
+# Local secrets / editors
+.env
+.gitlab/duo/mcp.json
+.idea/
+.vscode/
+.DS_Store
